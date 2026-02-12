@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SeeSHELL - SSH Connection Manager by Caleb Drawhorn</title>
+    <style>
+        /* ==========================================================================
+           SeeSHELL - Glossy Yellow GNOME Theme with 90s OpenBSD Aesthetic
+           ========================================================================== */
+        
+        :root {
+            /* Glossy Yellow GNOME Palette */
+            --gnome-yellow-light: #ffe55c;
+            --gnome-yellow: #fce94f;
+            --gnome-yellow-dark: #f0c600;
+            --gnome-orange: #ff8c00;
+            --gnome-brown: #8b4513;
+            --crt-green: #33ff33;
+            --crt-amber: #ffb000;
+            --terminal-bg: #1a1a2e;
+            --terminal-green: #00ff41;
+            --shadow-color: rgba(0, 0, 0, 0.4);
+            --highlight-color: rgba(255, 255, 255, 0.6);
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'DejaVu Sans Mono', 'Courier New', monospace;
+            background: linear-gradient(135deg, #2c3e50 0%, #1a1a2e 100%);
+            min-height: 100vh;
+            color: #1a1a1a;
+            overflow-x: hidden;
+        }
+        
+        /* ==========================================================================
+           CRT Scanline and Glow Effects
+           ========================================================================== */
+        
+        .crt-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 9999;
+            background: 
+                repeating-linear-gradient(
+                    0deg,
+                    rgba(0, 0, 0, 0.1) 0px,
+                    rgba(0, 0, 0, 0.1) 1px,
+                    transparent 1px,
+                    transparent 2px
+                ),
+                repeating-linear-gradient(
+                    90deg,
+                    rgba(255, 0, 0, 0.03) 0px,
+                    rgba(0, 255, 0, 0.03) 1px,
+                    rgba(0, 0, 255, 0.03) 2px,
+                    transparent 3px,
+                    transparent 5px
+                );
+        }
+        
+        .screen-glow {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 9998;
+            background: radial-gradient(ellipse at center, transparent 0%, rgba(0, 0, 0, 0.3) 100%);
+        }
+        
+        /* ==========================================================================
+           Main Container - GNOME Panel Style
+           ========================================================================== */
+        
+        .main-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            position: relative;
+            z-index: 1;
+        }
+        
+        /* Header - GNOME Window Title Bar Style */
+        .header {
+            background: linear-gradient(to bottom, var(--gnome-yellow-light) 0%, var(--gnome-yellow) 50%, var(--gnome-yellow-dark) 100%);
+            padding: 15px 25px;
+            border-radius: 15px 15px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 
+                0 2px 10px var(--shadow-color),
+                inset 0 1px 0 var(--highlight-color),
+                inset 0 -2px 5px rgba(0, 0, 0, 0.1);
+            border: 2px solid var(--gnome-yellow-dark);
+            border-bottom: none;
+        }
+        
+        .header h1 {
+            font-family: 'Bitstream Vera Sans', 'Arial', sans-serif;
+            font-size: 28px;
+            font-weight: bold;
+            color: #1a1a1a;
+            text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.5);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .header-logo {
+            font-size: 32px;
+            filter: drop-shadow(2px 2px 2px rgba(0, 0, 0, 0.3));
+        }
+        
+        .header-meta {
+            font-size: 12px;
+            color: #333;
+            text-align: right;
+        }
+        
+        .header-meta .author {
+            font-weight: bold;
+        }
+        
+        /* Body Panel */
+        .body-panel {
+            background: linear-gradient(to bottom, #ffffff 0%, #f5f5dc 100%);
+            border: 2px solid var(--gnome-yellow-dark);
+            border-top: none;
+            border-radius: 0 0 15px 15px;
+            padding: 20px;
+            box-shadow: 0 5px 20px var(--shadow-color);
+        }
+        
+        /* ==========================================================================
+           Glossy Yellow GNOME Buttons
+           ========================================================================== */
+        
+        .gnome-button {
+            background: linear-gradient(to bottom, var(--gnome-yellow-light) 0%, var(--gnome-yellow) 50%, var(--gnome-yellow-dark) 100%);
+            border: 2px solid #8b7355;
+            border-radius: 8px;
+            padding: 10px 20px;
+            font-family: 'Bitstream Vera Sans', 'Arial', sans-serif;
+            font-weight: bold;
+            color: #1a1a1a;
+            cursor: pointer;
+            box-shadow: 
+                0 3px 5px var(--shadow-color),
+                inset 0 1px 0 var(--highlight-color),
+                inset 0 -2px 5px rgba(0, 0, 0, 0.1);
+            transition: all 0.1s ease;
+            text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.5);
+        }
+        
+        .gnome-button:hover {
+            background: linear-gradient(to bottom, #fff080 0%, var(--gnome-yellow-light) 50%, var(--gnome-yellow) 100%);
+            transform: translateY(-1px);
+            box-shadow: 
+                0 4px 8px var(--shadow-color),
+                inset 0 1px 0 var(--highlight-color);
+        }
+        
+        .gnome-button:active {
+            background: linear-gradient(to bottom, var(--gnome-yellow-dark) 0%, var(--gnome-yellow) 50%, var(--gnome-yellow-light) 100%);
+            transform: translateY(1px);
+            box-shadow: 
+                0 1px 3px var(--shadow-color),
+                inset 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+        
+        .gnome-button.small {
+            padding: 5px 12px;
+            font-size: 12px;
+        }
+        
+        .gnome-button.danger {
+            background: linear-gradient(to bottom, #ff6b6b 0%, #ee5a5a 50%, #dd4444 100%);
+            border-color: #aa3333;
+        }
+        
+        /* ==========================================================================
+           Connection Panel - GNOME Frame Style
+           ========================================================================== */
+        
+        .connection-panel {
+            background: #e8e8d0;
+            border: 2px solid #a0a090;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.5),
+                0 2px 5px var(--shadow-color);
+        }
+        
+        .panel-title {
+            background: linear-gradient(to right, var(--gnome-yellow-dark), var(--gnome-yellow));
+            padding: 8px 15px;
+            margin: -15px -15px 15px -15px;
+            border-radius: 6px 6px 0 0;
+            font-weight: bold;
+            font-size: 14px;
+            color: #1a1a1a;
+            border-bottom: 2px solid #a0a090;
+        }
+        
+        .connection-form {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            align-items: end;
+        }
+        
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        
+        .form-group label {
+            font-size: 11px;
+            font-weight: bold;
+            color: #555;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .gnome-input {
+            background: #ffffff;
+            border: 2px solid #a0a090;
+            border-radius: 5px;
+            padding: 8px 12px;
+            font-family: 'DejaVu Sans Mono', monospace;
+            font-size: 14px;
+            color: #1a1a1a;
+            box-shadow: 
+                inset 0 1px 3px rgba(0, 0, 0, 0.1),
+                0 1px 2px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s ease;
+        }
+        
+        .gnome-input:focus {
+            outline: none;
+            border-color: var(--gnome-orange);
+            box-shadow: 
+                inset 0 1px 3px rgba(0, 0, 0, 0.1),
+                0 0 0 3px rgba(255, 140, 0, 0.3);
+        }
+        
+        .gnome-input::placeholder {
+            color: #999;
+        }
+        
+        /* ==========================================================================
+           Connection List - Old UNIX Style
+           ========================================================================== */
+        
+        .connection-list {
+            background: #000000;
+            border: 3px solid #555;
+            border-radius: 5px;
+            padding: 10px;
+            margin-bottom: 20px;
+            max-height: 200px;
+            overflow-y: auto;
+            box-shadow: 
+                inset 0 0 20px rgba(0, 0, 0, 0.5),
+                0 2px 10px var(--shadow-color);
+        }
+        
+        .connection-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 3px;
+            margin-bottom: 5px;
+            font-family: 'DejaVu Sans Mono', monospace;
+            font-size: 13px;
+            color: var(--crt-green);
+            text-shadow: 0 0 5px var(--crt-green);
+            transition: all 0.2s ease;
+        }
+        
+        .connection-item:hover {
+            background: #2a2a2a;
+            border-color: var(--gnome-yellow-dark);
+        }
+        
+        .connection-item.active {
+            background: #0a2a0a;
+            border-color: #00aa00;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.2);
+        }
+        
+        .connection-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .connection-status {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #00aa00;
+            box-shadow: 0 0 5px #00aa00;
+            animation: pulse 2s infinite;
+        }
+        
+        .connection-status.disconnected {
+            background: #aa0000;
+            box-shadow: 0 0 5px #aa0000;
+            animation: none;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .connection-actions {
+            display: flex;
+            gap: 5px;
+        }
+        
+        /* ==========================================================================
+           CRT Terminal Window - 90s OpenBSD Aesthetic
+           ========================================================================== */
+        
+        .terminal-container {
+            background: #111;
+            border: 4px solid #444;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 
+                0 0 50px rgba(0, 0, 0, 0.8),
+                inset 0 0 30px rgba(0, 0, 0, 0.5);
+            margin-bottom: 20px;
+        }
+        
+        .terminal-header {
+            background: linear-gradient(to bottom, #555 0%, #333 100%);
+            padding: 8px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #222;
+        }
+        
+        .terminal-title {
+            color: #fff;
+            font-size: 12px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .terminal-controls {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .terminal-btn {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .terminal-btn.close { background: #ff5f56; }
+        .terminal-btn.minimize { background: #ffbd2e; }
+        .terminal-btn.maximize { background: #27ca3f; }
+        
+        .terminal-btn:hover {
+            transform: scale(1.1);
+            border-color: rgba(255, 255, 255, 0.6);
+        }
+        
+        .terminal-body {
+            background: #0a0a0a;
+            padding: 15px;
+            height: 400px;
+            overflow-y: auto;
+            font-family: 'DejaVu Sans Mono', 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.4;
+            position: relative;
+        }
+        
+        .terminal-body::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.15) 0px,
+                rgba(0, 0, 0, 0.15) 1px,
+                transparent 1px,
+                transparent 2px
+            );
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .terminal-output {
+            color: var(--terminal-green);
+            text-shadow: 0 0 10px var(--terminal-green), 0 0 20px var(--terminal-green);
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            position: relative;
+            z-index: 5;
+        }
+        
+        .terminal-output .prompt {
+            color: var(--crt-amber);
+            text-shadow: 0 0 10px var(--crt-amber);
+        }
+        
+        .terminal-output .command {
+            color: #fff;
+        }
+        
+        .terminal-output .error {
+            color: #ff5555;
+            text-shadow: 0 0 10px #ff5555;
+        }
+        
+        .terminal-output .success {
+            color: #55ff55;
+        }
+        
+        .terminal-input-line {
+            display: flex;
+            align-items: center;
+            margin-top: 10px;
+            position: relative;
+            z-index: 5;
+        }
+        
+        .terminal-prompt {
+            color: var(--crt-amber);
+            text-shadow: 0 0 10px var(--crt-amber);
+            margin-right: 10px;
+            font-weight: bold;
+        }
+        
+        .terminal-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: var(--terminal-green);
+            text-shadow: 0 0 10px var(--terminal-green);
+            font-family: 'DejaVu Sans Mono', 'Courier New', monospace;
+            font-size: 14px;
+            caret-color: var(--terminal-green);
+        }
+        
+        /* ==========================================================================
+           Command History Log Panel
+           ========================================================================== */
+        
+        .log-panel {
+            background: #2a2a2a;
+            border: 2px solid #444;
+            border-radius: 8px;
+            padding: 15px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: 'DejaVu Sans Mono', monospace;
+            font-size: 12px;
+        }
+        
+        .log-entry {
+            padding: 5px 10px;
+            border-bottom: 1px solid #333;
+            color: #aaa;
+        }
+        
+        .log-entry:last-child {
+            border-bottom: none;
+        }
+        
+        .log-entry .timestamp {
+            color: var(--gnome-orange);
+            margin-right: 10px;
+        }
+        
+        .log-entry .cmd {
+            color: var(--terminal-green);
+        }
+        
+        .log-entry .output {
+            color: #888;
+            font-style: italic;
+        }
+        
+        /* ==========================================================================
+           Status Bar - Old UNIX Style
+           ========================================================================== */
+        
+        .status-bar {
+            background: linear-gradient(to bottom, #666 0%, #444 100%);
+            border-top: 2px solid #333;
+            padding: 8px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: #fff;
+            border-radius: 0 0 15px 15px;
+            margin-top: 20px;
+        }
+        
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .status-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #00aa00;
+            box-shadow: 0 0 5px #00aa00;
+        }
+        
+        /* ==========================================================================
+           Scrollbar Styling
+           ========================================================================== */
+        
+        ::-webkit-scrollbar {
+            width: 12px;
+            height: 12px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: #1a1a1a;
+            border-radius: 6px;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(to bottom, var(--gnome-yellow-dark), var(--gnome-yellow));
+            border-radius: 6px;
+            border: 2px solid #1a1a1a;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(to bottom, var(--gnome-yellow), var(--gnome-yellow-light));
+        }
+        
+        /* ==========================================================================
+           Responsive Design
+           ========================================================================== */
+        
+        @media (max-width: 768px) {
+            .header {
+                flex-direction: column;
+                gap: 10px;
+                text-align: center;
+            }
+            
+            .connection-form {
+                grid-template-columns: 1fr;
+            }
+            
+            .terminal-body {
+                height: 300px;
+                font-size: 12px;
+            }
+        }
+        
+        /* ==========================================================================
+           Animations
+           ========================================================================== */
+        
+        @keyframes flicker {
+            0%, 100% { opacity: 0.97; }
+            50% { opacity: 1; }
+        }
+        
+        @keyframes textGlow {
+            0%, 100% { text-shadow: 0 0 10px var(--terminal-green); }
+            50% { text-shadow: 0 0 20px var(--terminal-green), 0 0 30px var(--terminal-green); }
+        }
+        
+        .terminal-body {
+            animation: flicker 0.1s infinite;
+        }
+        
+        /* ==========================================================================
+           Loading Animation
+           ========================================================================== */
+        
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--gnome-yellow);
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* ==========================================================================
+           Tab System for Multiple Terminals
+           ========================================================================== */
+        
+        .terminal-tabs {
+            display: flex;
+            background: #333;
+            border-bottom: 2px solid #222;
+            overflow-x: auto;
+        }
+        
+        .terminal-tab {
+            padding: 10px 20px;
+            background: #333;
+            color: #aaa;
+            border: none;
+            cursor: pointer;
+            font-family: 'DejaVu Sans Mono', monospace;
+            font-size: 12px;
+            transition: all 0.2s ease;
+            border-right: 1px solid #444;
+        }
+        
+        .terminal-tab:hover {
+            background: #444;
+            color: #fff;
+        }
+        
+        .terminal-tab.active {
+            background: #111;
+            color: var(--terminal-green);
+            border-bottom: 2px solid var(--terminal-green);
+        }
+        
+        .terminal-tab .close-tab {
+            margin-left: 10px;
+            color: #ff5555;
+            font-weight: bold;
+        }
+        
+        .add-tab {
+            padding: 10px 15px;
+            background: #444;
+            color: var(--gnome-yellow);
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+        }
+        
+        .add-tab:hover {
+            background: #555;
+        }
+        
+        .no-terminals {
+            color: #666;
+            text-align: center;
+            padding: 50px;
+            font-style: italic;
+        }
+        
+        /* ==========================================================================
+           Connection Statistics
+           ========================================================================== */
+        
+        .stats-panel {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-box {
+            background: linear-gradient(135deg, var(--gnome-yellow) 0%, var(--gnome-yellow-dark) 100%);
+            border: 2px solid #8b7355;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            box-shadow: 
+                0 2px 5px var(--shadow-color),
+                inset 0 1px 0 var(--highlight-color);
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #1a1a1a;
+        }
+        
+        .stat-label {
+            font-size: 10px;
+            color: #555;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 5px;
+        }
+        
+        /* ==========================================================================
+           Help Panel - Old man Page Style
+           ========================================================================== */
+        
+        .help-panel {
+            background: #ffffcc;
+            border: 2px solid var(--gnome-yellow-dark);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            font-family: 'DejaVu Sans Mono', monospace;
+            font-size: 12px;
+        }
+        
+        .help-title {
+            font-weight: bold;
+            color: var(--gnome-brown);
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        
+        .help-command {
+            color: var(--gnome-orange);
+            margin-right: 10px;
+        }
+        
+        .help-desc {
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+    <!-- CRT Effects -->
+    <div class="crt-overlay"></div>
+    <div class="screen-glow"></div>
+    
+    <div class="main-container">
+        <!-- Header -->
+        <header class="header">
+            <h1>
+                <span class="header-logo">🐧</span>
+                SeeSHELL
+            </h1>
+            <div class="header-meta">
+                <div class="author">by Caleb Drawhorn</div>
+                <div class="version">v1.0.0 | Blue Team Edition</div>
+            </div>
+        </header>
+        
+        <!-- Body Panel -->
+        <div class="body-panel">
+            <!-- Help Panel -->
+            <div class="help-panel">
+                <div class="help-title">Quick Commands:</div>
+                <div><span class="help-command">help</span><span class="help-desc">Show this help message</span></div>
+                <div><span class="help-command">connect <host> <port> <user></span><span class="help-desc">Create new SSH connection</span></div>
+                <div><span class="help-command">disconnect <id></span><span class="help-desc">Close active connection</span></div>
+                <div><span class="help-command">clear</span><span class="help-desc">Clear terminal output</span></div>
+                <div><span class="help-command">exit</span><span class="help-desc">Close this terminal tab</span></div>
+            </div>
+            
+            <!-- Statistics Panel -->
+            <div class="stats-panel">
+                <div class="stat-box">
+                    <div class="stat-value" id="active-connections">0</div>
+                    <div class="stat-label">Active</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="total-commands">0</div>
+                    <div class="stat-label">Commands</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="uptime">0:00</div>
+                    <div class="stat-label">Uptime</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="terminal-tabs">0</div>
+                    <div class="stat-label">Tabs</div>
+                </div>
+            </div>
+            
+            <!-- Connection Panel -->
+            <div class="connection-panel">
+                <div class="panel-title">📡 SSH Connection Manager</div>
+                <div class="connection-form">
+                    <div class="form-group">
+                        <label>Host</label>
+                        <input type="text" class="gnome-input" id="host" placeholder="localhost">
+                    </div>
+                    <div class="form-group">
+                        <label>Port</label>
+                        <input type="number" class="gnome-input" id="port" placeholder="22" value="22">
+                    </div>
+                    <div class="form-group">
+                        <label>Username</label>
+                        <input type="text" class="gnome-input" id="username" placeholder="root">
+                    </div>
+                    <div class="form-group">
+                        <label>Password</label>
+                        <input type="password" class="gnome-input" id="password" placeholder="••••••••">
+                    </div>
+                    <div class="form-group">
+                        <button class="gnome-button" onclick="createConnection()">
+                            ➕ Connect
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Active Connections List -->
+            <div class="connection-list" id="connection-list">
+                <div style="color: #666; text-align: center; padding: 20px;">
+                    No active connections. Start a new connection above.
+                </div>
+            </div>
+            
+            <!-- Terminal Tabs -->
+            <div class="terminal-container">
+                <div class="terminal-tabs" id="terminal-tabs">
+                    <button class="add-tab" onclick="addNewTerminal()">+</button>
+                </div>
+                <div class="terminal-header">
+                    <div class="terminal-title">
+                        <span>💻</span>
+                        <span id="terminal-title">Console - OpenBSD 7.2</span>
+                    </div>
+                    <div class="terminal-controls">
+                        <div class="terminal-btn minimize"></div>
+                        <div class="terminal-btn maximize"></div>
+                        <div class="terminal-btn close" onclick="closeCurrentTerminal()"></div>
+                    </div>
+                </div>
+                <div class="terminal-body" id="terminal-body">
+                    <div class="no-terminals" id="no-terminals">
+                        Welcome to SeeSHELL v1.0.0
+                        <br><br>
+                        Create a new SSH connection above, or click the + button to add a terminal tab.
+                        <br><br>
+                        Type 'help' for available commands.
+                    </div>
+                    <div class="terminal-output" id="terminal-output" style="display: none;"></div>
+                    <div class="terminal-input-line" id="terminal-input-line" style="display: none;">
+                        <span class="terminal-prompt" id="terminal-prompt">user@localhost:~$</span>
+                        <input type="text" class="terminal-input" id="terminal-input" 
+                               placeholder="Enter command..." autocomplete="off">
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Command History Log -->
+            <div class="connection-panel">
+                <div class="panel-title">📜 Command History Log</div>
+                <div class="log-panel" id="command-log">
+                    <div class="log-entry">
+                        <span class="timestamp">[System]</span>
+                        <span class="cmd">SeeSHELL initialized - Ready for connections</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Status Bar -->
+        <footer class="status-bar">
+            <div class="status-item">
+                <div class="status-indicator"></div>
+                <span>SeeSHELL Server: Running</span>
+            </div>
+            <div class="status-item">
+                <span>🔒 Blue Team Operations</span>
+            </div>
+            <div class="status-item">
+                <span>SSH Keepalive: Active</span>
+            </div>
+        </footer>
+    </div>
+    
+    <script>
+        // ==========================================================================
+        // SeeSHELL - SSH Connection Manager Client
+        // ==========================================================================
+        
+        const state = {
+            connections: {},
+            terminals: [],
+            activeTerminal: null,
+            commandCount: 0,
+            uptime: 0,
+            ws: null,
+            pollingInterval: null
+        };
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            initializeWebSocket();
+            loadConnections();
+            startUptimeCounter();
+            setupTerminalInput();
+        });
+        
+        // WebSocket Connection (with fallback to polling)
+        function initializeWebSocket() {
+            // Try WebSocket first
+            try {
+                state.ws = new WebSocket(`ws://${window.location.hostname}:8081`);
+                
+                state.ws.onopen = () => {
+                    logToConsole('System', 'WebSocket connection established', 'success');
+                };
+                
+                state.ws.onmessage = (event) => {
+                    const data = JSON.parse(event.data);
+                    handleWebSocketMessage(data);
+                };
+                
+                state.ws.onclose = () => {
+                    logToConsole('System', 'WebSocket disconnected, falling back to polling', 'error');
+                    startPolling();
+                };
+                
+                state.ws.onerror = (error) => {
+                    console.log('WebSocket error, will use polling');
+                    startPolling();
+                };
+            } catch (e) {
+                startPolling();
+            }
+        }
+        
+        function startPolling() {
+            state.pollingInterval = setInterval(() => {
+                loadConnections();
+                loadCommandHistory();
+            }, 2000);
+        }
+        
+        function handleWebSocketMessage(data) {
+            if (data.type === 'output') {
+                appendToTerminal(data.output, data.connection_id);
+            } else if (data.type === 'connection_status') {
+                if (data.error) {
+                    logToConsole('Error', `Connection failed: ${data.error}`, 'error');
+                } else {
+                    logToConsole('System', `Connection established: ${data.connection_id}`, 'success');
+                    loadConnections();
+                }
+            }
+        }
+        
+        // API Calls
+        async function apiCall(endpoint, method = 'GET', data = null) {
+            const options = {
+                method,
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            };
+            
+            if (data) {
+                options.body = JSON.stringify(data);
+            }
+            
+            try {
+                const response = await fetch(endpoint, options);
+                return await response.json();
+            } catch (e) {
+                console.error('API call failed:', e);
+                return null;
+            }
+        }
+        
+        // Connection Management
+        async function createConnection() {
+            const host = document.getElementById('host').value || 'localhost';
+            const port = document.getElementById('port').value || 22;
+            const username = document.getElementById('username').value || 'root';
+            const password = document.getElementById('password').value;
+            
+            if (!username) {
+                alert('Username is required');
+                return;
+            }
+            
+            const result = await apiCall('/api/connections/create', 'POST', {
+                host,
+                port: parseInt(port),
+                username,
+                password
+            });
+            
+            if (result && result.success) {
+                logToConsole('System', `Connecting to ${host}:${port} as ${username}...`, 'success');
+                loadConnections();
+                addNewTerminal(result.connection_id, host, port, username);
+            } else {
+                logToConsole('Error', result?.error || 'Connection failed', 'error');
+            }
+        }
+        
+        async function loadConnections() {
+            const result = await apiCall('/api/connections');
+            if (result) {
+                state.connections = {};
+                result.forEach(conn => {
+                    state.connections[conn.id] = conn;
+                });
+                renderConnectionList();
+                updateStats();
+            }
+        }
+        
+        function renderConnectionList() {
+            const container = document.getElementById('connection-list');
+            const connections = Object.values(state.connections);
+            
+            if (connections.length === 0) {
+                container.innerHTML = `
+                    <div style="color: #666; text-align: center; padding: 20px;">
+                        No active connections. Start a new connection above.
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = connections.map(conn => `
+                <div class="connection-item ${conn.connected ? 'active' : ''}" data-id="${conn.id}">
+                    <div class="connection-info">
+                        <div class="connection-status ${conn.connected ? '' : 'disconnected'}"></div>
+                        <span>${conn.username}@${conn.host}:${conn.port}</span>
+                    </div>
+                    <div class="connection-actions">
+                        <button class="gnome-button small" onclick="connectToTerminal('${conn.id}')">Open</button>
+                        <button class="gnome-button small danger" onclick="disconnectConnection('${conn.id}')">×</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        async function disconnectConnection(connId) {
+            const result = await apiCall('/api/connections/disconnect', 'POST', {
+                connection_id: connId
+            });
+            
+            if (result && result.success) {
+                logToConsole('System', `Disconnected from ${connId}`, 'success');
+                loadConnections();
+                
+                // Remove terminal if exists
+                const terminalIndex = state.terminals.findIndex(t => t.connectionId === connId);
+                if (terminalIndex !== -1) {
+                    state.terminals.splice(terminalIndex, 1);
+                    renderTerminalTabs();
+                }
+            }
+        }
+        
+        // Terminal Management
+        function addNewTerminal(connectionId = null, host = null, port = null, username = null) {
+            const terminalId = Date.now().toString();
+            
+            // Find available connection if not provided
+            if (!connectionId) {
+                const connections = Object.values(state.connections);
+                if (connections.length > 0) {
+                    const conn = connections[0];
+                    connectionId = conn.id;
+                    host = conn.host;
+                    port = conn.port;
+                    username = conn.username;
+                }
+            }
+            
+            const terminal = {
+                id: terminalId,
+                connectionId,
+                host: host || 'localhost',
+                port: port || 22,
+                username: username || 'user',
+                history: [],
+                historyIndex: -1
+            };
+            
+            state.terminals.push(terminal);
+            state.activeTerminal = terminalId;
+            
+            renderTerminalTabs();
+            showTerminal(terminalId);
+            
+            document.getElementById('no-terminals').style.display = 'none';
+            document.getElementById('terminal-output').style.display = 'block';
+            document.getElementById('terminal-input-line').style.display = 'flex';
+            
+            // Add welcome message
+            appendToTerminal(`\nWelcome to SeeSHELL v1.0.0 (Blue Team Edition)\n`, terminalId);
+            appendToTerminal(`OpenBSD 7.2 - Secure Shell client\n`, terminalId);
+            appendToTerminal(`Connection: ${username}@${host}:${port}\n`, terminalId);
+            appendToTerminal(`Type 'help' for available commands.\n\n`, terminalId);
+        }
+        
+        function renderTerminalTabs() {
+            const container = document.getElementById('terminal-tabs');
+            const addBtn = container.querySelector('.add-tab');
+            
+            // Remove existing tabs
+            container.querySelectorAll('.terminal-tab').forEach(tab => tab.remove());
+            
+            // Add tabs for each terminal
+            state.terminals.forEach((terminal, index) => {
+                const tab = document.createElement('button');
+                tab.className = `terminal-tab ${state.activeTerminal === terminal.id ? 'active' : ''}`;
+                tab.innerHTML = `
+                    ${terminal.username}@${terminal.host}
+                    <span class="close-tab" onclick="event.stopPropagation(); closeTerminal('${terminal.id}')">×</span>
+                `;
+                tab.onclick = () => showTerminal(terminal.id);
+                container.insertBefore(tab, addBtn);
+            });
+            
+            updateStats();
+        }
+        
+        function showTerminal(terminalId) {
+            state.activeTerminal = terminalId;
+            const terminal = state.terminals.find(t => t.id === terminalId);
+            
+            if (terminal) {
+                document.getElementById('terminal-title').textContent = 
+                    `${terminal.username}@${terminal.host}:${terminal.port}`;
+                document.getElementById('terminal-prompt').textContent = 
+                    `${terminal.username}@${terminal.host}:~$`;
+                renderTerminalTabs();
+            }
+        }
+        
+        function closeTerminal(terminalId) {
+            const index = state.terminals.findIndex(t => t.id === terminalId);
+            if (index !== -1) {
+                state.terminals.splice(index, 1);
+                
+                if (state.activeTerminal === terminalId) {
+                    if (state.terminals.length > 0) {
+                        state.activeTerminal = state.terminals[0].id;
+                        showTerminal(state.activeTerminal);
+                    } else {
+                        document.getElementById('no-terminals').style.display = 'block';
+                        document.getElementById('terminal-output').style.display = 'none';
+                        document.getElementById('terminal-input-line').style.display = 'none';
+                    }
+                }
+                
+                renderTerminalTabs();
+            }
+        }
+        
+        function closeCurrentTerminal() {
+            if (state.activeTerminal) {
+                closeTerminal(state.activeTerminal);
+            }
+        }
+        
+        function connectToTerminal(connId) {
+            const conn = state.connections[connId];
+            if (conn) {
+                // Check if terminal already exists
+                let terminal = state.terminals.find(t => t.connectionId === connId);
+                if (terminal) {
+                    showTerminal(terminal.id);
+                } else {
+                    addNewTerminal(connId, conn.host, conn.port, conn.username);
+                }
+            }
+        }
+        
+        // Terminal Input
+        function setupTerminalInput() {
+            const input = document.getElementById('terminal-input');
+            
+            input.addEventListener('keydown', async (e) => {
+                if (e.key === 'Enter') {
+                    const command = input.value.trim();
+                    if (command) {
+                        await executeCommand(command);
+                        input.value = '';
+                    }
+                } else if (e.key === 'ArrowUp') {
+                    navigateHistory(1);
+                    e.preventDefault();
+                } else if (e.key === 'ArrowDown') {
+                    navigateHistory(-1);
+                    e.preventDefault();
+                }
+            });
+            
+            // Keep focus on input
+            document.getElementById('terminal-body').addEventListener('click', () => {
+                input.focus();
+            });
+        }
+        
+        async function executeCommand(command) {
+            const terminal = state.terminals.find(t => t.id === state.activeTerminal);
+            if (!terminal) return;
+            
+            // Add to history
+            terminal.history.push(command);
+            terminal.historyIndex = terminal.history.length;
+            
+            // Display command
+            appendToTerminal(`\r${terminal.username}@${terminal.host}:~$ ${command}\n`, terminal.id);
+            
+            // Handle built-in commands
+            if (command.toLowerCase() === 'help') {
+                appendToTerminal(`
+Available commands:
+  help     - Show this help message
+  clear    - Clear terminal output
+  whoami   - Display current user
+  hostname - Display hostname
+  pwd      - Print working directory
+  ls       - List directory contents
+  uname    - Display system information
+  date     - Display current date/time
+  exit     - Close this terminal
+  connect  - Create new SSH connection
+  disconnect - Close current connection
+`, terminal.id);
+                logCommand(command, 'help output');
+                return;
+            }
+            
+            if (command.toLowerCase() === 'clear') {
+                document.getElementById('terminal-output').innerHTML = '';
+                return;
+            }
+            
+            if (command.toLowerCase() === 'exit') {
+                closeCurrentTerminal();
+                return;
+            }
+            
+            // Execute via API if connection exists
+            if (terminal.connectionId && state.connections[terminal.connectionId]) {
+                const result = await apiCall('/api/connections/execute', 'POST', {
+                    connection_id: terminal.connectionId,
+                    command: command
+                });
+                
+                if (result && result.success) {
+                    appendToTerminal(result.output || '\n', terminal.id);
+                    logCommand(command, result.output);
+                } else {
+                    appendToTerminal(`Error: ${result?.error || 'Command failed'}\n`, terminal.id, 'error');
+                }
+            } else {
+                // Simulate output for demo
+                const output = simulateCommand(command, terminal);
+                appendToTerminal(output + '\n', terminal.id);
+                logCommand(command, output);
+            }
+        }
+        
+        function simulateCommand(command, terminal) {
+            const cmd = command.toLowerCase().trim();
+            
+            if (cmd === 'whoami') return terminal.username;
+            if (cmd === 'hostname') return terminal.host;
+            if (cmd === 'pwd') return `/home/${terminal.username}`;
+            if (cmd === 'date') return new Date().toString();
+            if (cmd === 'ls') return 'Documents  Downloads  Music  Pictures  Desktop  seeshell';
+            if (cmd === 'uname' || cmd === 'uname -a') return 'OpenBSD 7.2-beta GENERIC#1000 amd64 amd64';
+            if (cmd === 'clear') return '';
+            if (cmd === 'exit') return 'logout';
+            
+            return `$ ${command}\nCommand executed successfully`;
+        }
+        
+        function appendToTerminal(text, terminalId, type = '') {
+            if (state.activeTerminal !== terminalId) return;
+            
+            const output = document.getElementById('terminal-output');
+            const span = document.createElement('span');
+            span.className = type;
+            span.textContent = text;
+            output.appendChild(span);
+            
+            // Scroll to bottom
+            output.scrollTop = output.scrollHeight;
+        }
+        
+        function navigateHistory(direction) {
+            const terminal = state.terminals.find(t => t.id === state.activeTerminal);
+            if (!terminal || terminal.history.length === 0) return;
+            
+            terminal.historyIndex += direction;
+            
+            if (terminal.historyIndex < 0) {
+                terminal.historyIndex = 0;
+            } else if (terminal.historyIndex >= terminal.history.length) {
+                terminal.historyIndex = terminal.history.length - 1;
+            }
+            
+            if (terminal.historyIndex >= 0 && terminal.historyIndex < terminal.history.length) {
+                document.getElementById('terminal-input').value = 
+                    terminal.history[terminal.historyIndex];
+            }
+        }
+        
+        // Command Logging
+        async function loadCommandHistory() {
+            const result = await apiCall('/api/connections/history');
+            if (result) {
+                renderCommandHistory(result);
+            }
+        }
+        
+        function renderCommandHistory(history) {
+            const container = document.getElementById('command-log');
+            const entries = [];
+            
+            Object.entries(history).forEach(([connId, commands]) => {
+                commands.forEach(cmd => {
+                    entries.push({
+                        ...cmd,
+                        connection_id: connId
+                    });
+                });
+            });
+            
+            entries.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            
+            container.innerHTML = entries.slice(-50).reverse().map(entry => `
+                <div class="log-entry">
+                    <span class="timestamp">[${new Date(entry.timestamp).toLocaleTimeString()}]</span>
+                    <span class="cmd">${entry.connection_id.substring(0, 6)}: ${entry.command}</span>
+                    ${entry.output ? `<span class="output">→ ${entry.output.substring(0, 50)}...</span>` : ''}
+                </div>
+            `).join('') || `
+                <div class="log-entry">
+                    <span class="timestamp">[System]</span>
+                    <span class="cmd">No commands logged yet</span>
+                </div>
+            `;
+        }
+        
+        function logToConsole(source, message, type = '') {
+            console.log(`[${source}] ${message}`);
+        }
+        
+        function logCommand(command, output = null) {
+            state.commandCount++;
+            updateStats();
+            
+            // Also log to command history panel
+            const container = document.getElementById('command-log');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            entry.innerHTML = `
+                <span class="timestamp">[${new Date().toLocaleTimeString()}]</span>
+                <span class="cmd">${command}</span>
+                ${output ? `<span class="output">→ ${output.substring(0, 50)}...</span>` : ''}
+            `;
+            
+            // Insert at top
+            const noLog = container.querySelector('.log-entry [class="timestamp"]:contains("[System]")');
+            if (noLog) {
+                container.insertBefore(entry, container.firstChild.nextSibling);
+            } else {
+                container.insertBefore(entry, container.firstChild);
+            }
+        }
+        
+        // Statistics
+        function updateStats() {
+            document.getElementById('active-connections').textContent = 
+                Object.keys(state.connections).length;
+            document.getElementById('total-commands').textContent = state.commandCount;
+            document.getElementById('terminal-tabs').textContent = state.terminals.length;
+        }
+        
+        function startUptimeCounter() {
+            setInterval(() => {
+                state.uptime++;
+                const minutes = Math.floor(state.uptime / 60);
+                const seconds = state.uptime % 60;
+                document.getElementById('uptime').textContent = 
+                    `${minutes}:${seconds.toString().padStart(2, '0')}`;
+            }, 1000);
+        }
+        
+        // Keep connection alive
+        setInterval(() => {
+            loadConnections();
+        }, 30000);
+        
+        // Periodic command history refresh
+        setInterval(() => {
+            loadCommandHistory();
+        }, 5000);
+    </script>
+</body>
+</html>
